@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=180">
+<title>Neko</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+
+html, body {
+  background: transparent;
+  overflow: hidden;
+  width: 180px;
+  min-height: 260px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  position: relative;
+}
+
+/* ── Cat wrap anchored to bottom ── */
+#cat-wrap {
+  position: fixed;
+  bottom: 8px;
+  left: 8px;
+  width: 164px;
+  height: 204px;
+  cursor: default;
+  z-index: 10;
+}
+#neko-cat {
+  display: block;
+  width: 164px;
+  height: 204px;
+  overflow: visible;
+}
+#particle-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  width: 164px; height: 204px;
+  pointer-events: none;
+}
+
+/* ══════════════════════════════════════════════
+   SPEECH BUBBLE — positioned above cat head
+   window = 260px, cat-wrap top ≈ 48px from top
+   bubble sits at top: 8px (well within window)
+════════════════════════════════════════════════ */
+#speech-bubble {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(248,246,255,0.97) 100%);
+  border: 1px solid rgba(180,160,220,0.35);
+  border-radius: 14px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #2a2040;
+  max-width: 160px;
+  text-align: center;
+  box-shadow: 0 4px 20px rgba(80,40,120,0.16), 0 1px 4px rgba(0,0,0,0.10);
+  pointer-events: none;
+  display: none;
+  white-space: nowrap;
+  z-index: 60;
+  animation: bubblePop 0.2s cubic-bezier(0.34,1.56,0.64,1) both;
+}
+@keyframes bubblePop {
+  from { transform: translateX(-50%) scale(0.82); opacity:0; }
+  to   { transform: translateX(-50%) scale(1);    opacity:1; }
+}
+#speech-bubble::after {
+  content:''; position:absolute; top:100%; left:50%; transform:translateX(-50%);
+  border:7px solid transparent;
+  border-top-color: rgba(248,246,255,0.97);
+}
+#speech-bubble.visible { display: block; }
+
+/* ══════════════════════════════════════════════
+   QUICK MENU — modern glassmorphism card
+════════════════════════════════════════════════ */
+#quick-menu {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%) scale(0.95);
+  width: 168px;
+  pointer-events: all;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.34,1.3,0.64,1), visibility 0.22s;
+  z-index: 200;
+}
+#quick-menu.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) scale(1);
+}
+
+.menu-card {
+  background: rgba(14, 11, 26, 0.88);
+  backdrop-filter: blur(28px) saturate(1.6);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,0.11);
+  box-shadow:
+    0 8px 32px rgba(0,0,0,0.55),
+    0 2px 8px rgba(0,0,0,0.30),
+    inset 0 1px 0 rgba(255,255,255,0.08);
+  overflow: hidden;
+  padding: 10px 8px 8px;
+}
+
+.menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  margin-bottom: 8px;
+}
+.menu-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.55);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.menu-close {
+  width: 22px; height: 22px;
+  border-radius: 50%; border: none;
+  background: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.55);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, color 0.15s;
+  line-height: 1;
+}
+.menu-close:hover { background: rgba(255,80,80,0.3); color: #fff; }
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.menu-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255,255,255,0.06);
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+  padding: 6px 2px 5px;
+  position: relative;
+  overflow: hidden;
+}
+.menu-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 60%);
+  pointer-events: none;
+}
+.menu-btn:hover {
+  background: rgba(255,255,255,0.13);
+  transform: scale(1.08);
+  box-shadow: 0 2px 12px rgba(120,80,220,0.25);
+}
+.menu-btn:active { transform: scale(0.94); }
+.menu-btn .btn-icon {
+  font-size: 18px;
+  line-height: 1;
+  display: block;
+}
+.menu-btn .btn-label {
+  font-size: 7.5px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.45);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.menu-btn:hover .btn-label { color: rgba(255,255,255,0.70); }
+
+/* Accent colors per action group */
+.menu-btn[data-action="screenshot"]:hover { box-shadow: 0 2px 14px rgba(80,160,255,0.30); }
+.menu-btn[data-action="pomodoro"]:hover   { box-shadow: 0 2px 14px rgba(255,120,80,0.30); }
+.menu-btn[data-action="play-pause"]:hover { box-shadow: 0 2px 14px rgba(80,220,120,0.30); }
+.menu-btn[data-action="volume-up"]:hover,
+.menu-btn[data-action="volume-down"]:hover { box-shadow: 0 2px 14px rgba(80,200,255,0.25); }
+.menu-btn[data-action="mute"]:hover       { box-shadow: 0 2px 14px rgba(255,80,80,0.25); }
+.menu-btn[data-action="lock"]:hover       { box-shadow: 0 2px 14px rgba(255,220,60,0.25); }
+.menu-btn[data-action="walk"]:hover       { box-shadow: 0 2px 14px rgba(160,255,120,0.25); }
+
+/* Section divider */
+.menu-divider {
+  grid-column: 1 / -1;
+  height: 1px;
+  background: rgba(255,255,255,0.06);
+  margin: 1px 0;
+}
+
+/* ── Pomodoro HUD ── */
+#pomodoro-hud {
+  position: fixed;
+  top: 8px;
+  right: 4px;
+  background: rgba(14,11,26,0.90);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 12px;
+  padding: 5px 10px;
+  display: none; flex-direction: column; align-items: center;
+  pointer-events: all; cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+  z-index: 50;
+}
+#pomodoro-hud.visible { display: flex; }
+#pomodoro-time  { font-size:14px; font-weight:800; color:#fff; letter-spacing:1.5px; font-variant-numeric: tabular-nums; }
+#pomodoro-label { font-size:8px; color:rgba(255,255,255,0.45); text-transform:uppercase; letter-spacing:1.2px; margin-top:1px; }
+
+/* ── Stats HUD ── */
+#stats-hud {
+  position: fixed;
+  bottom: 220px;
+  right: 4px;
+  background: rgba(14,11,26,0.88);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 10px;
+  padding: 6px 9px;
+  display: none; flex-direction: column; gap: 3px;
+  pointer-events: none;
+  font-size: 9px; color: rgba(255,255,255,0.65); letter-spacing: 0.4px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.30);
+  z-index: 50;
+}
+#stats-hud.visible { display: flex; }
+#stats-hud .stat-row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+#stats-hud .stat-lbl { opacity:0.6; }
+#stats-hud .stat-val { color:#5DF0CC; font-weight:700; font-size:9.5px; }
+
+/* ══════════════════════════════════════════════
+   RAGDOLL CAT — CSS Animations
+════════════════════════════════════════════════ */
+#sit-tail {
+  transform-origin: 88px 114px;
+  animation: tailSway 2.6s cubic-bezier(0.37,0,0.63,1) infinite;
+}
+@keyframes tailSway {
+  0%,100% { transform: rotate(-7deg); }
+  50%      { transform: rotate(14deg); }
+}
+#sit-body-group {
+  transform-origin: 62px 118px;
+  animation: breathe 4.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,100% { transform: scale(1,1); }
+  50%      { transform: scale(1.02,1.028); }
+}
+#sit-mane {
+  transform-origin: 62px 92px;
+  animation: breatheMane 4.4s ease-in-out infinite;
+  animation-delay: -0.2s;
+}
+@keyframes breatheMane {
+  0%,100% { transform: scale(1,1); }
+  50%      { transform: scale(1.03,1.04); }
+}
+#ear-l {
+  transform-origin: 42px 34px;
+  animation: earTwitchL 7.2s ease-in-out infinite;
+  animation-delay: -1.8s;
+}
+@keyframes earTwitchL {
+  0%,83%,100% { transform: rotate(0deg); }
+  87%  { transform: rotate(-13deg); }
+  93%  { transform: rotate(4deg); }
+  98%  { transform: rotate(-3deg); }
+}
+#ear-r {
+  transform-origin: 82px 34px;
+  animation: earTwitchR 9.0s ease-in-out infinite;
+  animation-delay: -4.2s;
+}
+@keyframes earTwitchR {
+  0%,80%,100% { transform: rotate(0deg); }
+  84%  { transform: rotate(13deg); }
+  90%  { transform: rotate(-4deg); }
+  96%  { transform: rotate(3deg); }
+}
+#wleg-nf { transform-origin: 74px 112px; animation: walkB 0.54s cubic-bezier(0.38,0,0.62,1) infinite; }
+#wleg-nb { transform-origin: 38px 116px; animation: walkA 0.54s cubic-bezier(0.38,0,0.62,1) infinite; }
+#wleg-ff { transform-origin: 78px 110px; animation: walkA 0.54s cubic-bezier(0.38,0,0.62,1) infinite; }
+#wleg-fb { transform-origin: 34px 114px; animation: walkB 0.54s cubic-bezier(0.38,0,0.62,1) infinite; }
+@keyframes walkA {
+  0%,100% { transform: rotate(29deg); }
+  50%      { transform: rotate(-29deg); }
+}
+@keyframes walkB {
+  0%,100% { transform: rotate(-29deg); }
+  50%      { transform: rotate(29deg); }
+}
+#walk-body-anim { animation: walkBob 0.54s ease-in-out infinite; }
+#walk-head-anim { animation: walkBob 0.54s ease-in-out infinite; }
+@keyframes walkBob {
+  0%,100% { transform: translateY(2.5px); }
+  25%,75%  { transform: translateY(-2px); }
+}
+#walk-tail {
+  transform-origin: 22px 96px;
+  animation: walkTailSway 1.08s ease-in-out infinite;
+}
+@keyframes walkTailSway {
+  0%,100% { transform: rotate(-8deg); }
+  50%      { transform: rotate(12deg); }
+}
+.s-running #wleg-nf,
+.s-running #wleg-nb,
+.s-running #wleg-ff,
+.s-running #wleg-fb { animation-duration: 0.27s; }
+.s-running #walk-body-anim,
+.s-running #walk-head-anim { animation-duration: 0.27s; }
+.s-running #walk-tail { animation-duration: 0.54s; }
+.s-running #wleg-nf { animation-name: runB; }
+.s-running #wleg-nb { animation-name: runA; }
+.s-running #wleg-ff { animation-name: runA; }
+.s-running #wleg-fb { animation-name: runB; }
+@keyframes runA {
+  0%,100% { transform: rotate(40deg); }
+  50%      { transform: rotate(-40deg); }
+}
+@keyframes runB {
+  0%,100% { transform: rotate(-40deg); }
+  50%      { transform: rotate(40deg); }
+}
+#sleep-body-group {
+  transform-origin: 62px 118px;
+  animation: sleepBreathe 5.5s ease-in-out infinite;
+}
+@keyframes sleepBreathe {
+  0%,100% { transform: scale(1,1); }
+  50%      { transform: scale(1.04,1.06); }
+}
+.zzz { font-family: -apple-system, sans-serif; font-weight:700; fill:#8AB8D8; }
+.zzz-1 { animation: zFloat 2.4s ease-out infinite; animation-delay:0s; font-size:10px; }
+.zzz-2 { animation: zFloat 2.4s ease-out infinite; animation-delay:0.80s; font-size:13px; }
+.zzz-3 { animation: zFloat 2.4s ease-out infinite; animation-delay:1.60s; font-size:16px; }
+@keyframes zFloat {
+  0%   { transform: translate(0,0); opacity:0; }
+  12%  { opacity:0.85; }
+  100% { transform: translate(10px,-22px); opacity:0; }
+}
+.s-celebrating #pose-sitting {
+  animation: celebJump 0.52s cubic-bezier(0.33,0,0.66,1) infinite;
+}
+@keyframes celebJump {
+  0%,100% { transform: translateY(0); }
+  42%,58%  { transform: translateY(-15px); }
+}
+.s-stressed #pose-sitting {
+  animation: stressShake 0.10s ease-in-out infinite;
+}
+@keyframes stressShake {
+  0%,100% { transform: translateX(0); }
+  30%     { transform: translateX(-2.5px); }
+  70%     { transform: translateX(2.5px); }
+}
+.s-typing-slow #sit-head-group {
+  animation: headTilt 3.2s ease-in-out infinite;
+  transform-origin: 62px 52px;
+}
+@keyframes headTilt {
+  0%,100% { transform: rotate(0deg); }
+  40%,60%  { transform: rotate(9deg); }
+}
+.face-left #pose-walking {
+  transform: scaleX(-1);
+  transform-origin: 62px center;
+}
+.cheek { transition: opacity 0.45s ease; }
+#sweat-drop { display:none; }
+.s-stressed #sweat-drop { display:block; animation: sweatBob 1s ease-in-out infinite; }
+@keyframes sweatBob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(3px)} }
+#shock-mark { display:none; }
+.s-surprised #shock-mark { display:block; animation: shockPulse 0.28s ease-in-out infinite; }
+@keyframes shockPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.22)} }
+#pw-paws { display:none; }
+.s-password #pw-paws { display:block; }
+#pose-walking  { display:none; }
+#pose-sleeping { display:none; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════
+     CAT WRAP + SVG
+════════════════════════════════════════════════ -->
+<div id="cat-wrap">
+<svg id="neko-cat" viewBox="0 0 124 156" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <filter id="fluffHeavy" x="-16%" y="-16%" width="132%" height="132%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.48 0.44" numOctaves="4" seed="11" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="8" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="fluffMild" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.38 0.36" numOctaves="3" seed="5" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="fluffPaw" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.55 0.50" numOctaves="3" seed="3" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.5" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <radialGradient id="furWhite" cx="38%" cy="30%" r="68%">
+    <stop offset="0%"   stop-color="#FDFBF8"/>
+    <stop offset="50%"  stop-color="#F2EFE9"/>
+    <stop offset="100%" stop-color="#DDD9D0"/>
+  </radialGradient>
+  <radialGradient id="furBody" cx="34%" cy="26%" r="70%">
+    <stop offset="0%"   stop-color="#FDFAF5"/>
+    <stop offset="45%"  stop-color="#EDE9E2"/>
+    <stop offset="100%" stop-color="#D0CCC4"/>
+  </radialGradient>
+  <radialGradient id="pointGrad" cx="36%" cy="28%" r="66%">
+    <stop offset="0%"   stop-color="#A8B2C4"/>
+    <stop offset="55%"  stop-color="#8A94A8"/>
+    <stop offset="100%" stop-color="#626C80"/>
+  </radialGradient>
+  <radialGradient id="pointLight" cx="40%" cy="35%" r="62%">
+    <stop offset="0%"   stop-color="#C4CCDC"/>
+    <stop offset="60%"  stop-color="#A8B2C4"/>
+    <stop offset="100%" stop-color="#8892A8"/>
+  </radialGradient>
+  <radialGradient id="irisBlue" cx="38%" cy="32%" r="66%">
+    <stop offset="0%"   stop-color="#72B8E0"/>
+    <stop offset="45%"  stop-color="#4898C8"/>
+    <stop offset="100%" stop-color="#1C68A4"/>
+  </radialGradient>
+  <linearGradient id="innerEar" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%"   stop-color="#E0B0C0"/>
+    <stop offset="100%" stop-color="#C898AE"/>
+  </linearGradient>
+  <radialGradient id="faceMask" cx="50%" cy="55%" r="52%">
+    <stop offset="38%"  stop-color="rgba(0,0,0,0)"/>
+    <stop offset="100%" stop-color="rgba(100,110,132,0.13)"/>
+  </radialGradient>
+  <linearGradient id="noseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%"   stop-color="#F0A8A8"/>
+    <stop offset="100%" stop-color="#D88090"/>
+  </linearGradient>
+  <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="rgba(40,30,50,0.16)"/>
+  </filter>
+</defs>
+
+<!-- SITTING POSE -->
+<g id="pose-sitting">
+  <ellipse cx="62" cy="153" rx="33" ry="5.5" fill="rgba(60,50,70,0.10)"/>
+  <g id="sit-tail" filter="url(#fluffMild)">
+    <path d="M88,114 C106,124 110,144 94,152 C77,160 60,153 63,143" stroke="url(#pointGrad)" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <path d="M88,114 C106,124 110,144 94,152 C77,160 60,153 63,143" stroke="url(#pointLight)" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="0 90 28"/>
+  </g>
+  <g id="sit-body-group">
+    <ellipse cx="62" cy="119" rx="29" ry="25" fill="url(#furBody)" filter="url(#fluffMild)"/>
+    <ellipse cx="62" cy="134" rx="22" ry="13" fill="url(#pointLight)" opacity="0.50" filter="url(#fluffPaw)"/>
+  </g>
+  <g filter="url(#fluffPaw)">
+    <ellipse cx="43" cy="143" rx="15.5" ry="9" fill="url(#furBody)"/>
+    <ellipse cx="43" cy="147" rx="10.5" ry="5.5" fill="url(#pointLight)" opacity="0.65"/>
+    <line x1="39" y1="144" x2="39" y2="148" stroke="rgba(80,90,110,0.20)" stroke-width="1.2" stroke-linecap="round"/>
+    <line x1="43" y1="143" x2="43" y2="148" stroke="rgba(80,90,110,0.20)" stroke-width="1.2" stroke-linecap="round"/>
+    <line x1="47" y1="144" x2="47" y2="148" stroke="rgba(80,90,110,0.20)" stroke-width="1.2" stroke-linecap="round"/>
+  </g>
+  <g filter="url(#fluffPaw)">
+    <ellipse cx="81" cy="143" rx="15.5" ry="9" fill="url(#furBody)"/>
+    <ellipse cx="81" cy="147" rx="10.5" ry="5.5" fill="url(#pointLight)" opacity="0.65"/>
+    <line x1="77" y1="144" x2="77" y2="148" stroke="rgba(80,90,110,0.20)" stroke-width="1.2" stroke-linecap="round"/>
+    <line x1="81" y1="143" x2="81" y2="148" stroke="rgba(80,90,110,0.20)" stroke-width="1.2" stroke-linecap="round"/>
+    <line x1="85" y1="144" x2="85" y2="148" stroke="rgba(80,90,110,0.20)" stroke-width="1.2" stroke-linecap="round"/>
+  </g>
+  <g id="sit-head-group">
+    <g id="ear-l" filter="url(#fluffHeavy)">
+      <path d="M34,40 C26,16 40,8 56,32" fill="url(#pointGrad)"/>
+    </g>
+    <path d="M37,37 C31,18 42,13 53,30" fill="url(#innerEar)"/>
+    <g id="ear-r" filter="url(#fluffHeavy)">
+      <path d="M90,40 C98,16 84,8 68,32" fill="url(#pointGrad)"/>
+    </g>
+    <path d="M87,37 C93,18 82,13 71,30" fill="url(#innerEar)"/>
+    <circle cx="62" cy="50" r="37" fill="url(#furWhite)" filter="url(#fluffHeavy)"/>
+    <g id="sit-mane" filter="url(#fluffHeavy)">
+      <ellipse cx="62" cy="90" rx="27" ry="21" fill="#F5F3EE"/>
+      <ellipse cx="62" cy="94" rx="18" ry="14" fill="#EFECEA"/>
+    </g>
+    <circle cx="62" cy="50" r="34" fill="url(#faceMask)"/>
+    <ellipse class="cheek" cx="38" cy="62" rx="12" ry="7" fill="#EEB0B8" opacity="0"/>
+    <ellipse class="cheek" cx="86" cy="62" rx="12" ry="7" fill="#EEB0B8" opacity="0"/>
+    <!-- Eyes: Normal -->
+    <g class="eyes-variant eyes-normal">
+      <ellipse cx="47" cy="51" rx="11.5" ry="12.5" fill="white" filter="url(#softShadow)"/>
+      <ellipse cx="47" cy="51" rx="8" ry="8.8" fill="url(#irisBlue)"/>
+      <ellipse id="pupil-l" cx="47" cy="51" rx="3.8" ry="8" fill="#080812"/>
+      <circle cx="43.5" cy="46.5" r="3.5" fill="rgba(255,255,255,0.96)"/>
+      <circle cx="49.5" cy="55.5" r="1.8" fill="rgba(255,255,255,0.65)"/>
+      <path d="M36,47 Q47,40 58,47" stroke="rgba(60,50,70,0.50)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="77" cy="51" rx="11.5" ry="12.5" fill="white" filter="url(#softShadow)"/>
+      <ellipse cx="77" cy="51" rx="8" ry="8.8" fill="url(#irisBlue)"/>
+      <ellipse id="pupil-r" cx="77" cy="51" rx="3.8" ry="8" fill="#080812"/>
+      <circle cx="73.5" cy="46.5" r="3.5" fill="rgba(255,255,255,0.96)"/>
+      <circle cx="79.5" cy="55.5" r="1.8" fill="rgba(255,255,255,0.65)"/>
+      <path d="M66,47 Q77,40 88,47" stroke="rgba(60,50,70,0.50)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    </g>
+    <!-- Eyes: Wide -->
+    <g class="eyes-variant eyes-wide" style="display:none">
+      <ellipse cx="47" cy="51" rx="13" ry="14" fill="white" filter="url(#softShadow)"/>
+      <ellipse cx="47" cy="51" rx="9.5" ry="10.5" fill="url(#irisBlue)"/>
+      <ellipse cx="47" cy="51" rx="6" ry="10" fill="#080812"/>
+      <circle cx="43" cy="46" r="4.5" fill="rgba(255,255,255,0.96)"/>
+      <ellipse cx="77" cy="51" rx="13" ry="14" fill="white" filter="url(#softShadow)"/>
+      <ellipse cx="77" cy="51" rx="9.5" ry="10.5" fill="url(#irisBlue)"/>
+      <ellipse cx="77" cy="51" rx="6" ry="10" fill="#080812"/>
+      <circle cx="73" cy="46" r="4.5" fill="rgba(255,255,255,0.96)"/>
+    </g>
+    <!-- Eyes: Happy -->
+    <g class="eyes-variant eyes-happy" style="display:none">
+      <path d="M37,54 Q47,42 57,54" stroke="rgba(60,50,70,0.75)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <path d="M67,54 Q77,42 87,54" stroke="rgba(60,50,70,0.75)" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    </g>
+    <!-- Blink -->
+    <g id="blink-l" style="display:none">
+      <path d="M37,51 Q47,61 57,51" stroke="rgba(60,50,70,0.70)" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <g id="blink-r" style="display:none">
+      <path d="M67,51 Q77,61 87,51" stroke="rgba(60,50,70,0.70)" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+    <path d="M59.5,65 C57.5,61 55,64 57,67 L62,68.5 L67,67 C69,64 66.5,61 64.5,65 Z" fill="url(#noseGrad)"/>
+    <path d="M58,69 Q52.5,74 49,72" stroke="rgba(80,70,80,0.52)" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M66,69 Q71.5,74 75,72" stroke="rgba(80,70,80,0.52)" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <line x1="55" y1="64" x2="20" y2="57" stroke="rgba(80,75,90,0.26)" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="55" y1="66" x2="20" y2="66" stroke="rgba(80,75,90,0.26)" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="55" y1="68" x2="20" y2="75" stroke="rgba(80,75,90,0.26)" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="69" y1="64" x2="104" y2="57" stroke="rgba(80,75,90,0.26)" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="69" y1="66" x2="104" y2="66" stroke="rgba(80,75,90,0.26)" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="69" y1="68" x2="104" y2="75" stroke="rgba(80,75,90,0.26)" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+  <!-- Overlays -->
+  <g id="pw-paws">
+    <ellipse cx="41" cy="52" rx="20" ry="14" fill="#EDE9E2" transform="rotate(-16,41,52)" filter="url(#fluffPaw)"/>
+    <ellipse cx="83" cy="52" rx="20" ry="14" fill="#EDE9E2" transform="rotate(16,83,52)" filter="url(#fluffPaw)"/>
+  </g>
+  <g id="sweat-drop">
+    <path d="M98,28 C101,18 111,14 109,28" fill="#88C4E4"/>
+    <circle cx="98.5" cy="28" r="3.8" fill="#88C4E4"/>
+  </g>
+  <g id="shock-mark">
+    <text x="104" y="24" font-size="19" fill="#FFE066" font-family="-apple-system,sans-serif" font-weight="900" text-anchor="middle">!</text>
+  </g>
+</g>
+
+<!-- WALKING POSE -->
+<g id="pose-walking">
+  <ellipse cx="62" cy="152" rx="40" ry="5.5" fill="rgba(60,50,70,0.09)"/>
+  <g id="wleg-ff">
+    <path d="M78,110 C80,120 82,128 84,136" stroke="#EDE9E2" stroke-width="8.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="84" cy="138" rx="10" ry="5.5" fill="url(#pointLight)"/>
+  </g>
+  <g id="wleg-fb">
+    <path d="M34,114 C30,124 28,132 26,140" stroke="#EDE9E2" stroke-width="8.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="26" cy="142" rx="10" ry="5.5" fill="url(#pointLight)"/>
+  </g>
+  <g id="walk-body-anim">
+    <g id="walk-tail" filter="url(#fluffMild)">
+      <path d="M22,96 C16,80 12,64 18,50 C22,40 32,38 36,48" stroke="url(#pointGrad)" stroke-width="11" fill="none" stroke-linecap="round"/>
+      <circle cx="36" cy="48" r="9" fill="#C4CCD8" opacity="0.8"/>
+      <circle cx="36" cy="48" r="5" fill="#EDE9E2"/>
+    </g>
+    <ellipse cx="58" cy="102" rx="38" ry="22" fill="url(#furBody)" filter="url(#fluffMild)"/>
+    <ellipse cx="50" cy="110" rx="25" ry="14" fill="#FDFBF8" opacity="0.68"/>
+    <ellipse cx="82" cy="96" rx="20" ry="15" fill="#F8F6F2" filter="url(#fluffHeavy)"/>
+  </g>
+  <g id="wleg-nf">
+    <path d="M74,112 C76,122 78,130 80,138" stroke="#EDE9E2" stroke-width="9.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="80" cy="140" rx="11" ry="6" fill="url(#pointLight)"/>
+  </g>
+  <g id="wleg-nb">
+    <path d="M38,116 C34,126 32,134 28,142" stroke="#EDE9E2" stroke-width="9.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="28" cy="144" rx="11" ry="6" fill="url(#pointLight)"/>
+  </g>
+  <g id="walk-head-anim">
+    <g filter="url(#fluffHeavy)">
+      <path d="M107,67 C114,50 124,46 122,62" fill="url(#pointGrad)"/>
+    </g>
+    <path d="M108,67 C114,53 121,51 120,63" fill="url(#innerEar)"/>
+    <circle cx="98" cy="83" r="25" fill="url(#furWhite)" filter="url(#fluffHeavy)"/>
+    <ellipse cx="90" cy="98" rx="16" ry="10" fill="#F8F6F2" filter="url(#fluffMild)"/>
+    <circle cx="98" cy="83" r="22" fill="url(#faceMask)"/>
+    <ellipse cx="107" cy="88" rx="14" ry="17" fill="#FDFBF8" opacity="0.80"/>
+    <ellipse cx="105" cy="81" rx="10" ry="11" fill="white" filter="url(#softShadow)"/>
+    <ellipse cx="105" cy="81" rx="7" ry="7.8" fill="url(#irisBlue)"/>
+    <ellipse cx="105" cy="81" rx="3.2" ry="7.2" fill="#080812"/>
+    <circle cx="101.5" cy="76.5" r="3.2" fill="rgba(255,255,255,0.96)"/>
+    <path d="M111,90 C109,86 107,89 109,92 L114,93.5 L117,92 C119,89 117,86 115,90 Z" fill="url(#noseGrad)"/>
+    <line x1="109" y1="90" x2="124" y2="84" stroke="rgba(80,75,90,0.24)" stroke-width="1.3" stroke-linecap="round"/>
+    <line x1="109" y1="92" x2="124" y2="92" stroke="rgba(80,75,90,0.24)" stroke-width="1.3" stroke-linecap="round"/>
+    <line x1="109" y1="94" x2="124" y2="100" stroke="rgba(80,75,90,0.24)" stroke-width="1.3" stroke-linecap="round"/>
+  </g>
+</g>
+
+<!-- SLEEPING POSE -->
+<g id="pose-sleeping">
+  <ellipse cx="62" cy="153" rx="42" ry="5.5" fill="rgba(60,50,70,0.09)"/>
+  <g id="sleep-body-group">
+    <ellipse cx="60" cy="122" rx="38" ry="28" fill="url(#furBody)" transform="rotate(-7,60,122)" filter="url(#fluffMild)"/>
+    <ellipse cx="52" cy="126" rx="22" ry="17" fill="#FDFBF8" opacity="0.72" transform="rotate(-7,52,126)"/>
+    <path d="M24,118 C28,138 48,152 72,148 C85,145 87,134 85,126" stroke="url(#pointGrad)" stroke-width="11" fill="none" stroke-linecap="round" filter="url(#fluffMild)"/>
+    <circle cx="85" cy="126" r="8" fill="#C4CCD8" filter="url(#fluffPaw)"/>
+    <circle cx="85" cy="126" r="4" fill="#EDE9E2"/>
+  </g>
+  <g filter="url(#fluffHeavy)"><circle cx="86" cy="106" r="28" fill="url(#furWhite)"/></g>
+  <g filter="url(#fluffHeavy)"><path d="M93,84 C98,66 110,62 108,78" fill="url(#pointGrad)"/></g>
+  <path d="M94,84 C98,69 107,66 106,79" fill="url(#innerEar)"/>
+  <ellipse cx="72" cy="116" rx="18" ry="12" fill="#F5F3EE" filter="url(#fluffHeavy)"/>
+  <circle cx="86" cy="106" r="25" fill="url(#faceMask)"/>
+  <ellipse cx="95" cy="112" rx="14" ry="17" fill="#FDFBF8" opacity="0.78"/>
+  <path d="M78,106 Q86,114 94,106" stroke="rgba(60,50,70,0.65)" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M83,114 C81,110 79,113 81,116 L86,117.5 L89,116 C91,113 89,110 87,114 Z" fill="url(#noseGrad)"/>
+  <g filter="url(#fluffPaw)">
+    <ellipse cx="48" cy="142" rx="17" ry="9" fill="#EDE9E2" transform="rotate(-4,48,142)"/>
+    <ellipse cx="48" cy="147" rx="11" ry="5.5" fill="url(#pointLight)" opacity="0.62" transform="rotate(-4,48,142)"/>
+  </g>
+  <text class="zzz zzz-1" x="108" y="88">z</text>
+  <text class="zzz zzz-2" x="114" y="77">z</text>
+  <text class="zzz zzz-3" x="121" y="64">z</text>
+</g>
+
+</svg>
+<canvas id="particle-canvas" width="328" height="408"
+  style="width:164px;height:204px;position:absolute;top:0;left:0;pointer-events:none;"></canvas>
+</div>
+
+<!-- ══════════════════════════════════════════════
+     QUICK ACTION MENU — redesigned glass card
+════════════════════════════════════════════════ -->
+<div id="quick-menu">
+  <div class="menu-card">
+    <div class="menu-header">
+      <span class="menu-title">Quick Actions</span>
+      <button class="menu-close" data-action="close-menu">✕</button>
+    </div>
+    <div class="menu-grid">
+      <!-- Row 1: Capture & Media -->
+      <button class="menu-btn" data-action="screenshot" title="Screenshot">
+        <span class="btn-icon">📸</span>
+        <span class="btn-label">Capture</span>
+      </button>
+      <button class="menu-btn" data-action="pomodoro" title="Focus timer">
+        <span class="btn-icon">⏱</span>
+        <span class="btn-label">Focus</span>
+      </button>
+      <button class="menu-btn" data-action="play-pause" title="Play / Pause">
+        <span class="btn-icon">⏯</span>
+        <span class="btn-label">Music</span>
+      </button>
+      <button class="menu-btn" data-action="walk" title="Go for a walk">
+        <span class="btn-icon">🐾</span>
+        <span class="btn-label">Walk</span>
+      </button>
+
+      <div class="menu-divider"></div>
+
+      <!-- Row 2: Volume -->
+      <button class="menu-btn" data-action="volume-up" title="Volume up">
+        <span class="btn-icon">🔊</span>
+        <span class="btn-label">Vol +</span>
+      </button>
+      <button class="menu-btn" data-action="mute" title="Mute toggle">
+        <span class="btn-icon">🔇</span>
+        <span class="btn-label">Mute</span>
+      </button>
+      <button class="menu-btn" data-action="volume-down" title="Volume down">
+        <span class="btn-icon">🔉</span>
+        <span class="btn-label">Vol −</span>
+      </button>
+      <button class="menu-btn" data-action="stats-toggle" title="System stats">
+        <span class="btn-icon">📊</span>
+        <span class="btn-label">Stats</span>
+      </button>
+
+      <div class="menu-divider"></div>
+
+      <!-- Row 3: System -->
+      <button class="menu-btn" data-action="lock" title="Lock screen">
+        <span class="btn-icon">🔒</span>
+        <span class="btn-label">Lock</span>
+      </button>
+      <button class="menu-btn" data-action="show-desktop" title="Show desktop">
+        <span class="btn-icon">🖥</span>
+        <span class="btn-label">Desktop</span>
+      </button>
+      <button class="menu-btn" data-action="empty-trash" title="Empty trash">
+        <span class="btn-icon">🗑</span>
+        <span class="btn-label">Trash</span>
+      </button>
+      <button class="menu-btn" data-action="close-menu" title="Close menu">
+        <span class="btn-icon">✕</span>
+        <span class="btn-label">Close</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Pomodoro HUD -->
+<div id="pomodoro-hud">
+  <span id="pomodoro-time">25:00</span>
+  <span id="pomodoro-label">Focus</span>
+</div>
+
+<!-- Stats HUD -->
+<div id="stats-hud">
+  <div class="stat-row"><span class="stat-lbl">CPU</span><span class="stat-val" id="stat-cpu">–</span></div>
+  <div class="stat-row"><span class="stat-lbl">RAM</span><span class="stat-val" id="stat-ram">–</span></div>
+  <div class="stat-row"><span class="stat-lbl">🔋</span><span class="stat-val" id="stat-bat">–</span></div>
+</div>
+
+<!-- Speech bubble -->
+<div id="speech-bubble"></div>
+
+<script src="renderer.js"></script>
+</body>
+</html>
